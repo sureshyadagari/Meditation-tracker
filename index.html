@@ -109,6 +109,11 @@ nav button.on{color:var(--accent);font-weight:600}
 #amritvelaWokeRow{margin:0 0 14px}
 #pointDoneRow{margin:0 0 14px}
 #amritvelaFields[hidden]{display:none!important}
+.pct{display:flex;gap:8px;align-items:center;margin:0 0 8px}
+.pct-input{flex:1;position:relative}
+.pct-input input{padding-right:44px;text-align:center;font-weight:600;font-size:1.15rem}
+.pct-suffix{position:absolute;right:14px;top:50%;transform:translateY(-50%);color:var(--muted);font-weight:600;pointer-events:none}
+#purityPctChips{margin:0}
 .sleep-q{font-size:.9rem;font-weight:500;margin:0 0 6px}
 .yn{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:3px}
 .yn button{flex:1;border:0;background:transparent;min-height:42px}
@@ -200,11 +205,20 @@ main.ptr-snap{transition:transform .22s ease}
             <button type="button" data-check="prapthi" data-val="no" id="prapthiNo" aria-pressed="false">No</button>
           </div>
         </div>
-        <div class="sleep-row">
-          <div class="sleep-q" id="purityLabel">Purity bada?</div>
-          <div class="yn" role="group" aria-labelledby="purityLabel">
-            <button type="button" data-check="purity" data-val="yes" id="purityYes" aria-pressed="false">Yes</button>
-            <button type="button" data-check="purity" data-val="no" id="purityNo" aria-pressed="false">No</button>
+        <div class="sleep-row" id="purityIncreaseRow">
+          <div class="sleep-q" id="purityIncreaseLabel">Percentage of increase in purity today</div>
+          <div class="pct">
+            <div class="pct-input">
+              <input type="number" id="purityPct" inputmode="numeric" min="0" max="100" step="1" placeholder="–" aria-labelledby="purityIncreaseLabel">
+              <span class="pct-suffix">%</span>
+            </div>
+          </div>
+          <div class="chips" id="purityPctChips">
+            <button type="button" data-pct="0">0%</button>
+            <button type="button" data-pct="25">25%</button>
+            <button type="button" data-pct="50">50%</button>
+            <button type="button" data-pct="75">75%</button>
+            <button type="button" data-pct="100">100%</button>
           </div>
         </div>
       </div>
@@ -327,7 +341,7 @@ function shortDate(s){var d=parseYmd(s);return d.getDate()+" "+MONTHS[d.getMonth
 /* ---------- storage ---------- */
 var db;
 function blank(){return {version:1,days:{}}}
-function blankDay(){return {wake:"",minutes:null,rating:null,amritvelaWoke:null,note:"",hourly:{},traffic:{},murli:0,churned:false,churnedPoint:"",practiced:false,practicedPoint:"",pointDone:null,yaadMinutes:0,prapthi:null,purity:null,sleepPothamel:null,sleepMeditation:null,sleepNoPhone:null}}
+function blankDay(){return {wake:"",minutes:null,rating:null,amritvelaWoke:null,note:"",hourly:{},traffic:{},murli:0,churned:false,churnedPoint:"",practiced:false,practicedPoint:"",pointDone:null,yaadMinutes:0,prapthi:null,purity:null,purityIncreasePct:null,sleepPothamel:null,sleepMeditation:null,sleepNoPhone:null}}
 function derivePointDone(d){
   if(!d)return null;
   var v=parseYesNo(d.pointDone);
@@ -358,6 +372,35 @@ function parseYesNo(v){
     if(t==="false"||t==="no")return false;
   }
   return null;
+}
+function parsePurityPct(v){
+  if(v===""||v==null||typeof v==="boolean"||isNaN(+v))return null;
+  return Math.max(0,Math.min(100,Math.round(+v)));
+}
+function readPurityPct(){
+  var el=$("purityPct");if(!el)return null;
+  var raw=el.value.trim();
+  if(raw===""||isNaN(+raw))return null;
+  return parsePurityPct(raw);
+}
+function syncPurityPctChips(n){
+  var wrap=$("purityPctChips");if(!wrap)return;
+  if(n===undefined)n=readPurityPct();
+  Array.prototype.forEach.call(wrap.querySelectorAll("button[data-pct]"),function(b){
+    var on=n!=null&&+b.dataset.pct===n;
+    b.classList.toggle("on",on);
+    b.setAttribute("aria-pressed",on?"true":"false");
+  });
+}
+function setPurityPct(v){
+  var n=parsePurityPct(v);
+  $("purityPct").value=n==null?"":String(n);
+  syncPurityPctChips(n);
+}
+function fmtPctAvg(n){
+  if(n==null||isNaN(n))return"–";
+  var r=Math.round(n*10)/10;
+  return (Math.abs(r-Math.round(r))<1e-9?String(Math.round(r)):r.toFixed(1))+"%";
 }
 function parseRating(v){
   if(v===""||v==null||isNaN(+v))return null;
@@ -441,6 +484,7 @@ function normalize(o){
       yaadMinutes:clampYaad(d.yaadMinutes),
       prapthi:parseYesNo(d.prapthi),
       purity:parseYesNo(d.purity),
+      purityIncreasePct:parsePurityPct(d.purityIncreasePct),
       sleepPothamel:parseYesNo(d.sleepPothamel),
       sleepMeditation:parseYesNo(d.sleepMeditation),
       sleepNoPhone:parseYesNo(d.sleepNoPhone),
@@ -462,6 +506,7 @@ function getDay(s){
     yaadMinutes:clampYaad(d.yaadMinutes),
     prapthi:parseYesNo(d.prapthi),
     purity:parseYesNo(d.purity),
+    purityIncreasePct:parsePurityPct(d.purityIncreasePct),
     sleepPothamel:parseYesNo(d.sleepPothamel),
     sleepMeditation:parseYesNo(d.sleepMeditation),
     sleepNoPhone:parseYesNo(d.sleepNoPhone),
@@ -469,7 +514,7 @@ function getDay(s){
   };
 }
 function hasMorning(d){
-  return !!(d.wake||d.minutes!=null||d.rating!=null||d.amritvelaWoke!=null||d.note||(d.murli&&d.murli>0)||d.churned||d.churnedPoint||d.practiced||d.practicedPoint||d.pointDone!=null||(d.yaadMinutes&&d.yaadMinutes>0)||d.prapthi!=null||d.purity!=null||d.sleepPothamel!=null||d.sleepMeditation!=null||d.sleepNoPhone!=null);
+  return !!(d.wake||d.minutes!=null||d.rating!=null||d.amritvelaWoke!=null||d.note||(d.murli&&d.murli>0)||d.churned||d.churnedPoint||d.practiced||d.practicedPoint||d.pointDone!=null||(d.yaadMinutes&&d.yaadMinutes>0)||d.prapthi!=null||d.purity!=null||d.purityIncreasePct!=null||d.sleepPothamel!=null||d.sleepMeditation!=null||d.sleepNoPhone!=null);
 }
 function isEmptyDay(d){return !hasMorning(d)&&!Object.keys(d.hourly||{}).length&&trafficDone(d)===0}
 function putDay(s,d){if(isEmptyDay(d))delete db.days[s];else db.days[s]=d;persist()}
@@ -530,7 +575,8 @@ function readForm(d){
   d.practicedPoint=typeof d.practicedPoint==="string"?d.practicedPoint:"";
   d.yaadMinutes=readYaadMinutes();
   d.prapthi=getYesNo("prapthi");
-  d.purity=getYesNo("purity");
+  d.purity=parseYesNo(d.purity);
+  d.purityIncreasePct=readPurityPct();
   d.sleepPothamel=getYesNo("sleepPothamel");
   d.sleepMeditation=getYesNo("sleepMeditation");
   d.sleepNoPhone=getYesNo("sleepNoPhone");
@@ -558,7 +604,7 @@ function loadForm(){
   setYesNo("pointDone",derivePointDone(d));
   setYaadInputs(d.yaadMinutes);
   setYesNo("prapthi",d.prapthi);
-  setYesNo("purity",d.purity);
+  setPurityPct(d.purityIncreasePct);
   setYesNo("sleepPothamel",d.sleepPothamel);
   setYesNo("sleepMeditation",d.sleepMeditation);
   setYesNo("sleepNoPhone",d.sleepNoPhone);
@@ -689,15 +735,17 @@ function renderStats(dates){
     murli+=clampMurli(d.murli);yaad+=clampYaad(d.yaadMinutes)});
   function sleepCount(field){var yes=0,answered=0;dates.forEach(function(s){var d=db.days[s];if(!d||d[field]==null)return;answered++;if(d[field]===true)yes++});return {yes:yes,answered:answered}};
   var pot=sleepCount("sleepPothamel"),med=sleepCount("sleepMeditation"),ph=sleepCount("sleepNoPhone");
-  var prap=sleepCount("prapthi"),pur=sleepCount("purity");
+  var prap=sleepCount("prapthi");
   var woke=sleepCount("amritvelaWoke");
+  var purN=0,purSum=0;
+  dates.forEach(function(s){var d=db.days[s];if(!d)return;var v=parsePurityPct(d.purityIncreasePct);if(v==null)return;purN++;purSum+=v});
+  var purAvg=purN?purSum/purN:null;
   var ptYes=0,ptAnswered=0;
   dates.forEach(function(s){var v=derivePointDone(db.days[s]);if(v==null)return;ptAnswered++;if(v===true)ptYes++});
   var potSt=currentFieldStreak("sleepPothamel"),potBest=bestFieldStreak("sleepPothamel");
   var medSt=currentFieldStreak("sleepMeditation"),medBest=bestFieldStreak("sleepMeditation");
   var phSt=currentFieldStreak("sleepNoPhone"),phBest=bestFieldStreak("sleepNoPhone");
   var prapSt=currentFieldStreak("prapthi"),prapBest=bestFieldStreak("prapthi");
-  var purSt=currentFieldStreak("purity"),purBest=bestFieldStreak("purity");
   var avg=rs.length?(rs.reduce(function(a,b){return a+b},0)/rs.length).toFixed(1):"–";
   var murliAvg=logged?(murli/logged).toFixed(1):"–";
   var cs=currentStreak(),bs=bestStreak();
@@ -719,7 +767,7 @@ function renderStats(dates){
     [String(murli),murliAvg==="–"?"Murli reads":"Murli reads (avg "+murliAvg+"/day)"],
     [ptYes+" / "+ptAnswered,"Churned or practiced a point · streak "+ptSt+" (best "+ptBest+")"],
     [prap.yes+" / "+prap.answered,"Aaj kuch prapthi huaa? · streak "+prapSt+" (best "+prapBest+")"],
-    [pur.yes+" / "+pur.answered,"Purity bada? · streak "+purSt+" (best "+purBest+")"],
+    [purAvg==null?"–":fmtPctAvg(purAvg)+" · "+purN+(purN===1?" day":" days"),"Avg purity increase"],
     [pot.yes+" / "+pot.answered,"Pothamel · streak "+potSt+" (best "+potBest+")"],
     [med.yes+" / "+med.answered,"Meditation before sleep · streak "+medSt+" (best "+medBest+")"],
     [ph.yes+" / "+ph.answered,"No phone · streak "+phSt+" (best "+phBest+")"]
@@ -799,7 +847,8 @@ function renderHistory(){
     if(pt!=null)bits.push("Churned or practiced "+(pt?"Yes":"No"));
     if(clampYaad(d.yaadMinutes)>0)bits.push("Yaad "+fmtYaad(d.yaadMinutes));
     if(d.prapthi!=null)bits.push("Aaj kuch prapthi huaa? "+(d.prapthi?"Yes":"No"));
-    if(d.purity!=null)bits.push("Purity bada? "+(d.purity?"Yes":"No"));
+    if(parsePurityPct(d.purityIncreasePct)!=null)bits.push("Purity +"+parsePurityPct(d.purityIncreasePct)+"%");
+    else if(d.purity!=null)bits.push("Purity: "+(d.purity?"Yes":"No"));
     if(d.sleepPothamel!=null)bits.push("Pothamel "+(d.sleepPothamel?"Yes":"No"));
     if(d.sleepMeditation!=null)bits.push("Meditation before sleep "+(d.sleepMeditation?"Yes":"No"));
     if(d.sleepNoPhone!=null)bits.push("No phone "+(d.sleepNoPhone?"Yes":"No"));
@@ -857,7 +906,9 @@ function makeIcons(){
 db=load();
 makeIcons();
 $("rating").addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;var r=+b.dataset.r;curRating=curRating===r?null:r;dirty=true;renderRatingButtons();$("savedMsg").textContent=""});
-["wake","mins","note","yaadH","yaadM"].forEach(function(id){$(id).addEventListener("input",function(){dirty=true;$("savedMsg").textContent="";if(id==="yaadH"||id==="yaadM")renderYaadHint()})});
+["wake","mins","note","yaadH","yaadM","purityPct"].forEach(function(id){$(id).addEventListener("input",function(){dirty=true;$("savedMsg").textContent="";if(id==="yaadH"||id==="yaadM")renderYaadHint();if(id==="purityPct")syncPurityPctChips()})});
+$("purityPct").addEventListener("blur",function(){var v=$("purityPct").value.trim();if(v===""||isNaN(+v))setPurityPct(null);else setPurityPct(parsePurityPct(v))});
+$("purityPctChips").addEventListener("click",function(e){var b=e.target.closest("button[data-pct]");if(!b)return;var n=+b.dataset.pct;setPurityPct(readPurityPct()===n?null:n);dirty=true;$("savedMsg").textContent=""});
 $("murliMinus").addEventListener("click",function(){if(curMurli<=0)return;curMurli--;dirty=true;renderMurli();$("savedMsg").textContent=""});
 $("murliPlus").addEventListener("click",function(){if(curMurli>=MURLI_MAX)return;curMurli++;dirty=true;renderMurli();$("savedMsg").textContent=""});
 $("amritvelaWokeRow").addEventListener("click",function(e){var b=e.target.closest("button[data-amrit]");if(!b)return;toggleYesNo("amritvelaWoke",b.dataset.val==="yes");syncAmritvelaFields()});
