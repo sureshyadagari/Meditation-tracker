@@ -110,10 +110,13 @@ nav button.on{color:var(--accent);font-weight:600}
 #pointDoneRow{margin:0 0 14px}
 #amritvelaFields[hidden]{display:none!important}
 .pct{display:flex;gap:8px;align-items:center;margin:0 0 8px}
-.pct-input{flex:1;position:relative}
+.pct-sign{flex:none;width:92px;margin:0}
+.pct-sign button{min-height:48px;padding:0;font-size:1.3rem;font-weight:600;line-height:1}
+.pct-input{flex:1;position:relative;min-width:0}
 .pct-input input{padding-right:44px;text-align:center;font-weight:600;font-size:1.15rem}
 .pct-suffix{position:absolute;right:14px;top:50%;transform:translateY(-50%);color:var(--muted);font-weight:600;pointer-events:none}
 #purityPctChips{margin:0}
+#purityPctChips button{min-width:0;padding:10px 4px;font-size:.88rem}
 .sleep-q{font-size:.9rem;font-weight:500;margin:0 0 6px}
 .yn{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:3px}
 .yn button{flex:1;border:0;background:transparent;min-height:42px}
@@ -206,19 +209,23 @@ main.ptr-snap{transition:transform .22s ease}
           </div>
         </div>
         <div class="sleep-row" id="purityIncreaseRow">
-          <div class="sleep-q" id="purityIncreaseLabel">Percentage of increase in purity today</div>
+          <div class="sleep-q" id="purityIncreaseLabel">Percentage increase or decrease in purity today</div>
           <div class="pct">
+            <div class="yn pct-sign" id="puritySign" role="group" aria-label="Increase or decrease">
+              <button type="button" id="puritySignPlus" data-sign="+" aria-label="Increase" aria-pressed="true" class="on">+</button>
+              <button type="button" id="puritySignMinus" data-sign="-" aria-label="Decrease" aria-pressed="false">−</button>
+            </div>
             <div class="pct-input">
               <input type="number" id="purityPct" inputmode="numeric" min="0" max="100" step="1" placeholder="–" aria-labelledby="purityIncreaseLabel">
               <span class="pct-suffix">%</span>
             </div>
           </div>
           <div class="chips" id="purityPctChips">
+            <button type="button" data-pct="-50">−50%</button>
+            <button type="button" data-pct="-25">−25%</button>
             <button type="button" data-pct="0">0%</button>
-            <button type="button" data-pct="25">25%</button>
-            <button type="button" data-pct="50">50%</button>
-            <button type="button" data-pct="75">75%</button>
-            <button type="button" data-pct="100">100%</button>
+            <button type="button" data-pct="25">+25%</button>
+            <button type="button" data-pct="50">+50%</button>
           </div>
         </div>
       </div>
@@ -374,14 +381,30 @@ function parseYesNo(v){
   return null;
 }
 function parsePurityPct(v){
-  if(v===""||v==null||typeof v==="boolean"||isNaN(+v))return null;
-  return Math.max(0,Math.min(100,Math.round(+v)));
+  if(v===""||v==null||typeof v==="boolean")return null;
+  if(typeof v==="string")v=v.trim().replace(/−/g,"-").replace(/\+/g,"");
+  if(v===""||v==="-"||isNaN(+v))return null;
+  return Math.max(-100,Math.min(100,Math.round(+v)));
+}
+function isPurityDecrease(){
+  var m=$("puritySignMinus");
+  return !!(m&&m.getAttribute("aria-pressed")==="true");
+}
+function setPuritySign(dec){
+  var p=$("puritySignPlus"),m=$("puritySignMinus");
+  if(!p||!m)return;
+  dec=!!dec;
+  p.classList.toggle("on",!dec);p.setAttribute("aria-pressed",dec?"false":"true");
+  m.classList.toggle("on",dec);m.setAttribute("aria-pressed",dec?"true":"false");
 }
 function readPurityPct(){
   var el=$("purityPct");if(!el)return null;
-  var raw=el.value.trim();
-  if(raw===""||isNaN(+raw))return null;
-  return parsePurityPct(raw);
+  var raw=el.value.trim().replace(/−/g,"-");
+  if(raw===""||raw==="+"||raw==="-"||isNaN(+raw))return null;
+  var typed=+raw,mag=Math.abs(typed);
+  if(/-/.test(raw)||typed<0)return parsePurityPct(-mag);
+  if(isPurityDecrease())return parsePurityPct(-mag);
+  return parsePurityPct(mag);
 }
 function syncPurityPctChips(n){
   var wrap=$("purityPctChips");if(!wrap)return;
@@ -394,13 +417,30 @@ function syncPurityPctChips(n){
 }
 function setPurityPct(v){
   var n=parsePurityPct(v);
-  $("purityPct").value=n==null?"":String(n);
+  if(n==null){
+    $("purityPct").value="";
+    setPuritySign(false);
+    syncPurityPctChips(null);
+    return;
+  }
+  setPuritySign(n<0);
+  $("purityPct").value=String(Math.abs(n));
   syncPurityPctChips(n);
 }
-function fmtPctAvg(n){
+function fmtPctSigned(n){
   if(n==null||isNaN(n))return"–";
   var r=Math.round(n*10)/10;
-  return (Math.abs(r-Math.round(r))<1e-9?String(Math.round(r)):r.toFixed(1))+"%";
+  var body=Math.abs(r-Math.round(r))<1e-9?String(Math.round(Math.abs(r))):Math.abs(r).toFixed(1);
+  if(r>0)return "+"+body+"%";
+  if(r<0)return "-"+body+"%";
+  return "0%";
+}
+function fmtPurityHist(n){
+  n=parsePurityPct(n);
+  if(n==null)return null;
+  if(n>0)return "Purity +"+n+"%";
+  if(n<0)return "Purity -"+Math.abs(n)+"%";
+  return "Purity 0%";
 }
 function parseRating(v){
   if(v===""||v==null||isNaN(+v))return null;
@@ -767,7 +807,7 @@ function renderStats(dates){
     [String(murli),murliAvg==="–"?"Murli reads":"Murli reads (avg "+murliAvg+"/day)"],
     [ptYes+" / "+ptAnswered,"Churned or practiced a point · streak "+ptSt+" (best "+ptBest+")"],
     [prap.yes+" / "+prap.answered,"Aaj kuch prapthi huaa? · streak "+prapSt+" (best "+prapBest+")"],
-    [purAvg==null?"–":fmtPctAvg(purAvg)+" · "+purN+(purN===1?" day":" days"),"Avg purity increase"],
+    [purAvg==null?"–":fmtPctSigned(purAvg)+" · "+purN+(purN===1?" day":" days"),"Avg purity change"],
     [pot.yes+" / "+pot.answered,"Pothamel · streak "+potSt+" (best "+potBest+")"],
     [med.yes+" / "+med.answered,"Meditation before sleep · streak "+medSt+" (best "+medBest+")"],
     [ph.yes+" / "+ph.answered,"No phone · streak "+phSt+" (best "+phBest+")"]
@@ -847,7 +887,7 @@ function renderHistory(){
     if(pt!=null)bits.push("Churned or practiced "+(pt?"Yes":"No"));
     if(clampYaad(d.yaadMinutes)>0)bits.push("Yaad "+fmtYaad(d.yaadMinutes));
     if(d.prapthi!=null)bits.push("Aaj kuch prapthi huaa? "+(d.prapthi?"Yes":"No"));
-    if(parsePurityPct(d.purityIncreasePct)!=null)bits.push("Purity +"+parsePurityPct(d.purityIncreasePct)+"%");
+    if(parsePurityPct(d.purityIncreasePct)!=null)bits.push(fmtPurityHist(d.purityIncreasePct));
     else if(d.purity!=null)bits.push("Purity: "+(d.purity?"Yes":"No"));
     if(d.sleepPothamel!=null)bits.push("Pothamel "+(d.sleepPothamel?"Yes":"No"));
     if(d.sleepMeditation!=null)bits.push("Meditation before sleep "+(d.sleepMeditation?"Yes":"No"));
@@ -907,7 +947,8 @@ db=load();
 makeIcons();
 $("rating").addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;var r=+b.dataset.r;curRating=curRating===r?null:r;dirty=true;renderRatingButtons();$("savedMsg").textContent=""});
 ["wake","mins","note","yaadH","yaadM","purityPct"].forEach(function(id){$(id).addEventListener("input",function(){dirty=true;$("savedMsg").textContent="";if(id==="yaadH"||id==="yaadM")renderYaadHint();if(id==="purityPct")syncPurityPctChips()})});
-$("purityPct").addEventListener("blur",function(){var v=$("purityPct").value.trim();if(v===""||isNaN(+v))setPurityPct(null);else setPurityPct(parsePurityPct(v))});
+$("purityPct").addEventListener("blur",function(){var v=$("purityPct").value.trim().replace(/−/g,"-");if(v===""||v==="+"||v==="-"||isNaN(+v)){if(v==="")setPurityPct(null);else setPurityPct(readPurityPct())}else setPurityPct(readPurityPct())});
+$("puritySign").addEventListener("click",function(e){var b=e.target.closest("button[data-sign]");if(!b)return;var dec=b.dataset.sign==="-";var cur=readPurityPct();setPuritySign(dec);if(cur!=null){var mag=Math.abs(cur);setPurityPct(mag===0?0:(dec?-mag:mag))}else syncPurityPctChips(null);dirty=true;$("savedMsg").textContent=""});
 $("purityPctChips").addEventListener("click",function(e){var b=e.target.closest("button[data-pct]");if(!b)return;var n=+b.dataset.pct;setPurityPct(readPurityPct()===n?null:n);dirty=true;$("savedMsg").textContent=""});
 $("murliMinus").addEventListener("click",function(){if(curMurli<=0)return;curMurli--;dirty=true;renderMurli();$("savedMsg").textContent=""});
 $("murliPlus").addEventListener("click",function(){if(curMurli>=MURLI_MAX)return;curMurli++;dirty=true;renderMurli();$("savedMsg").textContent=""});
