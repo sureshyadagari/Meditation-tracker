@@ -166,11 +166,11 @@ main.ptr-snap{transition:transform .22s ease}
       </div>
       <div id="amritvelaFields">
         <div class="row">
-          <div class="field"><label for="wake">Woke up at (target 3:30)</label><input type="time" id="wake"></div>
+          <div class="field"><label for="wake">Woke up at (target 3:30)</label><input type="time" id="wake" value="03:30"></div>
           <div class="field"><label for="mins">Amritvela minutes</label><input type="number" id="mins" inputmode="numeric" min="0" max="600" placeholder="0"></div>
         </div>
         <div class="field">
-          <label>How effective did it feel?</label>
+          <label>How effective was Amritvela?</label>
           <div class="rating" id="rating" role="radiogroup" aria-label="Rating 1 to 5"></div>
           <div class="hint" id="ratingHint" style="margin-top:6px">1 = scattered, 5 = deep and still</div>
         </div>
@@ -189,6 +189,10 @@ main.ptr-snap{transition:transform .22s ease}
           <button type="button" data-point="pointDone" data-val="yes" id="pointDoneYes" aria-pressed="false">Yes</button>
           <button type="button" data-point="pointDone" data-val="no" id="pointDoneNo" aria-pressed="false">No</button>
         </div>
+      </div>
+      <div class="field" id="churnedPointField" hidden>
+        <label for="churnedPoint">What point did you churn?</label>
+        <textarea id="churnedPoint" maxlength="1000" placeholder="Optional"></textarea>
       </div>
       <div class="yaad">
         <h2>Yaad ka chart</h2>
@@ -276,7 +280,7 @@ main.ptr-snap{transition:transform .22s ease}
       <div class="legend"><span><i style="background:var(--accent)"></i>By 3:30</span><span><i style="background:var(--warn)"></i>Later</span><span><i style="background:var(--muted);height:2px"></i>3:30 target</span></div></div>
     <div class="card"><h2>Amritvela minutes</h2><div id="cMins"></div></div>
     <div class="card"><h2>Yaad ka chart</h2><div id="cYaad"></div></div>
-    <div class="card"><h2>Rating</h2><div id="cRating"></div></div>
+    <div class="card"><h2>Amritvela rating</h2><div id="cRating"></div></div>
     <div class="card"><h2>Murli reads</h2><div id="cMurli"></div></div>
     <div class="card"><h2>Traffic control done (of 7)</h2><div id="cTraffic"></div></div>
   </section>
@@ -327,7 +331,7 @@ try{
 }catch(e){}
 
 var KEY="meditationTracker.v1";
-var TRAFFIC=["05:45","07:00","10:30","12:30","17:30","19:30","21:30"];
+var TRAFFIC=["05:45","07:00","10:30","12:00","17:30","19:30","21:30"];
 var STREAK_LIMIT=3*60+30;
 var MURLI_MAX=20;
 var YAAD_MAX=24*60;
@@ -361,6 +365,7 @@ function normalizeTraffic(t){
   if(!t||typeof t!=="object")return out;
   TRAFFIC.forEach(function(k){
     var v=t[k];
+    if(v==null&&k==="12:00")v=t["12:30"];
     if(v==null){
       var alt=k.replace(/^0/,"");
       if(alt!==k)v=t[alt];
@@ -591,7 +596,11 @@ function toggleYesNo(id,val){
 }
 function syncAmritvelaFields(){
   var show=getYesNo("amritvelaWoke")!==false;
+  if(show&&!$("wake").value)$("wake").value="03:30";
   $("amritvelaFields").hidden=!show;
+}
+function syncChurnedPointField(){
+  $("churnedPointField").hidden=getYesNo("pointDone")!==true;
 }
 function readForm(d){
   var woke=getYesNo("amritvelaWoke");
@@ -610,7 +619,7 @@ function readForm(d){
   d.murli=curMurli;
   d.pointDone=getYesNo("pointDone");
   d.churned=!!d.churned;
-  d.churnedPoint=typeof d.churnedPoint==="string"?d.churnedPoint:"";
+  d.churnedPoint=d.pointDone===true?$("churnedPoint").value.trim():"";
   d.practiced=!!d.practiced;
   d.practicedPoint=typeof d.practicedPoint==="string"?d.practicedPoint:"";
   d.yaadMinutes=readYaadMinutes();
@@ -633,7 +642,7 @@ function loadForm(){
     $("mins").value="";
     curRating=null;
   }else{
-    $("wake").value=d.wake||"";
+    $("wake").value=d.wake||"03:30";
     $("mins").value=d.minutes==null?"":d.minutes;
     curRating=d.rating>=1&&d.rating<=5?d.rating:null;
   }
@@ -642,6 +651,8 @@ function loadForm(){
   renderRatingButtons();
   renderMurli();
   setYesNo("pointDone",derivePointDone(d));
+  $("churnedPoint").value=d.churnedPoint||"";
+  syncChurnedPointField();
   setYaadInputs(d.yaadMinutes);
   setYesNo("prapthi",d.prapthi);
   setPurityPct(d.purityIncreasePct);
@@ -794,7 +805,7 @@ function renderStats(dates){
   var tcAvg=logged?(tc/logged).toFixed(1):"0";
   var items=[
     [cs+(cs===1?" day":" days"),"3:30 AM streak (best "+bs+")"],
-    [avg===("–")?"–":avg+" / 5","Average rating"],
+    [avg===("–")?"–":avg+" / 5","Average Amritvela rating"],
     [fmtHM(mins),"Amritvela meditation"],
     [String(tc),"Traffic control total"],
     [tcAvg+"/7","Traffic control daily average"],
@@ -866,7 +877,7 @@ function renderProgress(){
   wakeChart($("cWake"),dates);
   barChart($("cMins"),dates,function(d){return d.minutes},0,null,function(v){return Math.round(v)},null,"Amritvela minutes chart");
   barChart($("cYaad"),dates,function(d){return clampYaad(d.yaadMinutes)},0,null,fmtYaad,null,"Yaad ka chart");
-  barChart($("cRating"),dates,function(d){return d.rating},5,[0,1,2,3,4,5],function(v){return v},function(v){return v>=3?"var(--accent)":"var(--warn)"},"Rating chart");
+  barChart($("cRating"),dates,function(d){return d.rating},5,[0,1,2,3,4,5],function(v){return v},function(v){return v>=3?"var(--accent)":"var(--warn)"},"Amritvela rating chart");
   barChart($("cMurli"),dates,function(d){return clampMurli(d.murli)},0,[0,1,2,3,4,5],function(v){return Math.round(v)},null,"Murli reads chart");
   barChart($("cTraffic"),dates,function(d){return trafficDone(d)},7,[0,2,4,7],function(v){return v},null,"Traffic control chart");
 }
@@ -946,14 +957,14 @@ function makeIcons(){
 db=load();
 makeIcons();
 $("rating").addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;var r=+b.dataset.r;curRating=curRating===r?null:r;dirty=true;renderRatingButtons();$("savedMsg").textContent=""});
-["wake","mins","note","yaadH","yaadM","purityPct"].forEach(function(id){$(id).addEventListener("input",function(){dirty=true;$("savedMsg").textContent="";if(id==="yaadH"||id==="yaadM")renderYaadHint();if(id==="purityPct")syncPurityPctChips()})});
+["wake","mins","note","churnedPoint","yaadH","yaadM","purityPct"].forEach(function(id){$(id).addEventListener("input",function(){dirty=true;$("savedMsg").textContent="";if(id==="yaadH"||id==="yaadM")renderYaadHint();if(id==="purityPct")syncPurityPctChips()})});
 $("purityPct").addEventListener("blur",function(){var v=$("purityPct").value.trim().replace(/−/g,"-");if(v===""||v==="+"||v==="-"||isNaN(+v)){if(v==="")setPurityPct(null);else setPurityPct(readPurityPct())}else setPurityPct(readPurityPct())});
 $("puritySign").addEventListener("click",function(e){var b=e.target.closest("button[data-sign]");if(!b)return;var dec=b.dataset.sign==="-";var cur=readPurityPct();setPuritySign(dec);if(cur!=null){var mag=Math.abs(cur);setPurityPct(mag===0?0:(dec?-mag:mag))}else syncPurityPctChips(null);dirty=true;$("savedMsg").textContent=""});
 $("purityPctChips").addEventListener("click",function(e){var b=e.target.closest("button[data-pct]");if(!b)return;var n=+b.dataset.pct;setPurityPct(readPurityPct()===n?null:n);dirty=true;$("savedMsg").textContent=""});
 $("murliMinus").addEventListener("click",function(){if(curMurli<=0)return;curMurli--;dirty=true;renderMurli();$("savedMsg").textContent=""});
 $("murliPlus").addEventListener("click",function(){if(curMurli>=MURLI_MAX)return;curMurli++;dirty=true;renderMurli();$("savedMsg").textContent=""});
 $("amritvelaWokeRow").addEventListener("click",function(e){var b=e.target.closest("button[data-amrit]");if(!b)return;toggleYesNo("amritvelaWoke",b.dataset.val==="yes");syncAmritvelaFields()});
-$("pointDoneRow").addEventListener("click",function(e){var b=e.target.closest("button[data-point]");if(!b)return;toggleYesNo("pointDone",b.dataset.val==="yes")});
+$("pointDoneRow").addEventListener("click",function(e){var b=e.target.closest("button[data-point]");if(!b)return;toggleYesNo("pointDone",b.dataset.val==="yes");syncChurnedPointField()});
 $("checkingChecks").addEventListener("click",function(e){var b=e.target.closest("button[data-check]");if(!b)return;toggleYesNo(b.dataset.check,b.dataset.val==="yes")});
 $("sleepChecks").addEventListener("click",function(e){var b=e.target.closest("button[data-sleep]");if(!b)return;toggleYesNo(b.dataset.sleep,b.dataset.val==="yes")});
 $("save").addEventListener("click",saveForm);
